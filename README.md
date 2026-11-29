@@ -1,76 +1,163 @@
-# darkdump
-
-## About 
-Darkdump is a OSINT interface for carrying out deep web investgations written in python in which it allows users to enter a search query in which darkdump provides the ability to scrape .onion sites relating to that query to try to extract emails, metadata, keywords, images, social media etc. Darkdump retrieves sites via Ahmia.fi and scrapes those .onion addresses when connected via the tor network. 
-
-## Installation
-1) ``git clone https://github.com/matrixlolz/darkdump-matrix``<br/>
-2) ``cd darkdump-matrix``<br/>
-3) ``python3 -m pip install -r requirements.txt``<br/>
-4) ``python3 darkdump.py --help``<br/>
-
-### Tor Configuration 
-To use Darkdump effectively, you need to configure Tor to allow your script to control it via the Tor control port. Here's how to set up your `torrc` file and verify that Tor is running: <br/>
-
-#### Step 1: Install Tor
-If Tor is not already installed on your system, you need to install it. Here's how you can install Tor on various operating systems:
-
-Debian/Kali/Ubuntu: `sudo apt install tor`<br/>
-MacOS: `brew install tor`<br/>
-
-#### Step 2: Configure the Tor torrc File<br/>
-Locate your torrc file. This file is usually found at `/etc/tor/torrc`on Linux and sometimes Mac. 
-
-Add the following lines to your torrc to enable the control port and set a control port password:
-```
-ControlPort 9051
-HashedControlPassword [YourHashedPasswordHere]
-```
-Replace `[YourHashedPasswordHere]` with a hashed password which can be generated using the `tor --hash-password` command: `tor --hash-password "my_password"`
-
-#### Step 3: Start Tor Service
-Linux: `sudo systemctl start tor.service`<br/>
-MacOS: `brew services start tor`<br/>
-
-### Example Queries: 
-`python3 darkdump.py -q "hacking" -a 10 --scrape --proxy` - search for 10 links and scrape each site <br/>
-`python3 darkdump.py -q "free movies" -a 25` - don't scrape, just return 25 links for that query (does not require tor) <br/>
-`python3 darkdump.py -q "marketplaces" -a 15 --scrape --proxy -i` - search for 10 links and scrape each site as well as find and store images.
-
-## Menu
-```
-
-     _            _       _                            __
-  __| | __ _ _ __| | ____| |_   _ _ __ ___  _ __      / /
- / _` |/ _` | '__| |/ / _` | | | | '_ ` _ \| '_ \    / / 
-| (_| | (_| | |  |   < (_| | |_| | | | | | | |_) |  / /  
- \__,_|\__,_|_|  |_|\_\__,_|\__,_|_| |_| |_| .__/  /_/  v3 by matrix
-                                           |_|           
-
-usage: darkdump.py [-h] [-v] [-q QUERY] [-a AMOUNT] [-p] [-i] [-s]
-
-Darkdump is an interface for scraping the deepweb through Ahmia. Made by yours truly.
-
-options:
-  -h, --help            show this help message and exit
-  -v, --version         returns darkdump's version
-  -q QUERY, --query QUERY
-                        the keyword or string you want to search on the deepweb
-  -a AMOUNT, --amount AMOUNT
-                        the amount of results you want to retrieve
-  -p, --proxy           use tor proxy for scraping
-  -i, --images          scrape images and visual content from the site
-  -s, --scrape          scrape the actual site for content and look for keywords
-
-```
-## Visual
 <p align="center">
-  <img src="imgs/darkdump_example.png">
+  <img src="imgs/ddumplogo.png" alt="darkdump" width="320" />
 </p>
 
-## Ethical Notice
-The developer of this program, matrix, is not resposible for misuse of this data gathering tool. Do not use darkdump to navigate websites that take part in any activity that is identified as illegal under the laws and regulations of your government. May God bless you all. 
+# darkdump
 
-## License 
-MIT License<br/>
-Copyright (c) matrix
+A small Python OSINT CLI that searches **[Ahmia](https://ahmia.fi/)** for a keyword,
+lists the matching `.onion` sites, and (optionally) fetches each one through Tor
+to pull out text, keywords, metadata, emails, document links and images.
+
+It is a research/learning tool for looking at how clearnet-visible Tor index
+content is structured. It is not a crawler and it is not a search engine of its own —
+all discovery comes from Ahmia's HTML results page.
+
+---
+
+## Requirements
+
+| | |
+|---|---|
+| Python | 3.8+ |
+| Packages | see `requirements.txt` (`requests`, `PySocks`, `beautifulsoup4`, `nltk`, `textblob`, `termcolor`) |
+| Tor | **Only needed for `--scrape`.** A local Tor daemon with SOCKS on `127.0.0.1:9050` |
+
+`PySocks` is required for the `socks5h://` proxy — without it `requests` raises
+`Missing dependencies for SOCKS support`.
+
+The script downloads the NLTK `stopwords`, `punkt` and `punkt_tab` corpora on
+startup. On a machine with no network access that step silently no-ops and
+keyword extraction will fail later.
+
+---
+
+## Install
+
+```bash
+git clone https://github.com/matrixlolz/darkdump-matrix.git
+cd darkdump-matrix
+python3 -m pip install -r requirements.txt
+python3 darkdump.py --help
+```
+
+---
+
+## Tor setup (only for `--scrape`)
+
+Searching Ahmia and listing results works over the normal internet. Fetching a
+`.onion` page does not — that request goes through a local Tor SOCKS proxy.
+
+```bash
+# Debian / Kali / Ubuntu
+sudo apt install tor
+
+# macOS
+brew install tor
+```
+
+Point Tor's SOCKS port at 9050 (the default in `darkdump.py`). No control-port
+password is used by this script — it only needs the SOCKS proxy, so the
+`ControlPort`/`HashedControlPassword` settings some guides mention are optional.
+
+```bash
+sudo systemctl start tor        # Linux
+brew services start tor         # macOS
+```
+
+Verify it works before scraping:
+
+```bash
+curl --socks5-hostname 127.0.0.1:9050 https://check.torproject.org/api/ip
+```
+
+---
+
+## Usage
+
+```bash
+python3 darkdump.py -q "<query>" [-a N] [-s] [-p] [-i]
+```
+
+| Flag | Meaning |
+|---|---|
+| `-q`, `--query` | Keyword or phrase to search Ahmia for (required) |
+| `-a`, `--amount` | How many results to process (default `10`) |
+| `-s`, `--scrape` | Fetch each `.onion` result and analyse its content (requires Tor) |
+| `-p`, `--proxy` | Route scraping through the Tor SOCKS proxy. **Requires `-s`** |
+| `-i`, `--images` | Collect images and write a local HTML gallery. **Requires `-s`** |
+| `-v`, `--version` | Print the version (`3`) |
+
+`-p` and `-i` are rejected on their own — the script exits with an error and
+prints help, because there is nothing to proxy or scrape without `-s`.
+
+### Examples
+
+```bash
+# Just list 25 onion links for a query (no Tor needed)
+python3 darkdump.py -q "marketplaces" -a 25
+
+# List 10 results, then scrape each one over Tor
+python3 darkdump.py -q "hacking" -a 10 -s -p
+
+# Scrape and also build image galleries
+python3 darkdump.py -q "free movies" -a 15 -s -p -i
+```
+
+### What scraping prints
+
+For every reachable site: title, Ahmia description, onion URL, top keywords
+(frequency-filtered, stopwords removed), TextBlob sentiment (polarity /
+subjectivity), `<meta>` tags, number of links, any email addresses it finds, any
+links ending in a document/media extension (`.pdf`, `.docx`, `.zip`, `.iso`,
+`.exe`, …), and — with `-i` — the path to the generated gallery.
+
+Galleries are written to `dd_scrape_image_dump/<sanitised-url>.html` next to
+where you ran the script, and reference the images by URL (nothing is
+downloaded).
+
+Unreachable sites are reported as `Dead onion, skipping...` and the loop
+continues.
+
+---
+
+## Project structure
+
+```
+darkdump-matrix/
+├── darkdump.py          # CLI entry point: arg parsing, Ahmia search, scraping
+├── banner/banner.py     # ASCII banner (termcolor, falls back to plain print)
+├── headers/agents.py    # list of User-Agent strings
+├── imgs/ddumplogo.png   # logo
+├── requirements.txt
+├── README.md
+└── LICENSE              # MIT
+```
+
+---
+
+## Notes & limitations
+
+- **It depends entirely on Ahmia's HTML.** Results are read from
+  `#ahmiaResultsPage` → `li.result` → `cite`/`a`/`p`. Ahmia changing its markup
+  breaks the script with `Error in fetching Ahmia.fi: ...` and it exits cleanly.
+- **Ahmia rate-limits and blocks.** If you get an empty or failed search, wait
+  and retry rather than looping.
+- **`.onion` sites are slow and frequently dead.** Requests have a hard timeout
+  (25 s for sites, 20 s for the Ahmia search) so a dead onion costs you up to
+  25 seconds each.
+- **Image collection only builds a gallery.** It does not download the image
+  files; it writes an HTML page pointing at them.
+- **Sentiment analysis is not intelligence.** TextBlob's polarity score on a
+  scraped page is a lexical heuristic, not an assessment of the site.
+- **Keyword extraction depends on NLTK corpora being present** (downloaded on
+  first run — network required).
+
+## Ethical notice
+
+The developer is not responsible for misuse of this data-gathering tool. Do not
+use darkdump to access sites that host activity illegal under your jurisdiction.
+Only scrape infrastructure you are authorised to test.
+
+## License
+
+MIT — see [LICENSE](LICENSE). Copyright (c) Matrix.

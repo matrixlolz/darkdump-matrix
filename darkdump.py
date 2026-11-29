@@ -42,8 +42,13 @@ from headers.agents import Headers
 from banner.banner import Banner
 
 import nltk
-nltk.download('stopwords')
-nltk.download('punkt')
+# `punkt_tab` is required by word_tokenize on nltk >= 3.8.2; older releases only
+# ship `punkt`. Download both and keep going if the machine is offline.
+for _corpus in ('stopwords', 'punkt', 'punkt_tab'):
+    try:
+        nltk.download(_corpus, quiet=True)
+    except Exception:
+        pass
 
 from nltk.corpus import stopwords
 from nltk.tokenize import word_tokenize
@@ -225,7 +230,7 @@ class Darkdump(object):
 
         # Fetching the initial search page
         try:
-            page = requests.get(Configuration.__darkdump_api__ + query, headers=headers)
+            page = requests.get(Configuration.__darkdump_api__ + query, headers=headers, timeout=20)
             soup = BeautifulSoup(page.content, 'html.parser')
             results = soup.find(id='ahmiaResultsPage')  # Adjust based on actual result container ID
             second_results = results.find_all('li', class_='result')  # Adjust based on actual results tag and class
@@ -238,7 +243,7 @@ class Darkdump(object):
         if scrape_sites: 
             if Platform(True).check_tor_connection(proxy_config) == False: return
 
-        for idx, result in enumerate(second_results[:min(amount + 1, len(second_results))], start=1):
+        for idx, result in enumerate(second_results[:amount], start=1):
             site_url = result.find('cite').text
             if "http://" not in site_url and "https://" not in site_url:
                 site_url = "http://" + site_url
@@ -252,7 +257,7 @@ class Darkdump(object):
             try:
                 if scrape_sites:
                     try:
-                        site_response = requests.get(site_url, headers=headers, proxies=proxy_config)
+                        site_response = requests.get(site_url, headers=headers, proxies=proxy_config, timeout=25)
                         site_soup = BeautifulSoup(site_response.content, 'html.parser')
 
                         text_analysis = self.analyze_text(site_soup.get_text())
@@ -270,7 +275,7 @@ class Darkdump(object):
                             images_str = f"{Colors.BOLD}| Images Gallery: {Colors.END}{Colors.G}{os.path.abspath(html_path)}{Colors.END}\n"
 
                         print('-' * 50)
-                        print(f"{Colors.BOLD}{idx + 1}.\n --- [+] Website: {Colors.END}{Colors.P}{title.strip()}{Colors.END}")
+                        print(f"{Colors.BOLD}{idx}.\n --- [+] Website: {Colors.END}{Colors.P}{title.strip()}{Colors.END}")
                         print(f"{Colors.BOLD}| Information: {Colors.END}{Colors.G}{description.strip()}{Colors.END}")
                         print(f"{Colors.BOLD}| Onion Link: {Colors.END}{Colors.G}{site_url}{Colors.END}")
                         print(f"{Colors.BOLD}| Keywords: {Colors.END}{Colors.G}{', '.join(self.extract_keywords(site_soup.get_text()))}{Colors.END}")
@@ -289,7 +294,7 @@ class Darkdump(object):
                         print(f"{Colors.BOLD + Colors.O} Dead onion, skipping...: {site_url} {Colors.END}")
 
                 else: # No scrape
-                    print(f"{Colors.BOLD}{idx + 1}. --- [+] Website: {Colors.END}{Colors.P}{title.strip()}{Colors.END}")
+                    print(f"{Colors.BOLD}{idx}. --- [+] Website: {Colors.END}{Colors.P}{title.strip()}{Colors.END}")
                     print(f"{Colors.BOLD}\t Information: {Colors.END}{Colors.G}{description.strip()}{Colors.END}")
                     print(f"{Colors.BOLD}| Onion Link: {Colors.END}{Colors.G}{site_url}{Colors.END}\n")
 
